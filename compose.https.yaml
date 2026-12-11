@@ -1,0 +1,71 @@
+# HTTPS for graph-mcp: Caddy in front of it, on the same address and port, so http://<address>:8766 becomes
+# https://<name>:8766. The README's "HTTPS" section walks through it. Switch it on in `.env`, next to your other
+# settings (Compose reads COMPOSE_FILE from there; on Windows separate the files with `;`):
+#
+#   COMPOSE_FILE=compose.yaml:compose.https.yaml       # add :compose.override.yaml if you have one
+#   GRAPH_MCP_HTTPS_NAME=graph.example.com              # the name (or IP address) your devices use
+#   GRAPH_MCP_HTTPS_CERTS=internal                     # internal, files or letsencrypt (see below)
+#
+# then `docker compose build && docker compose up -d`.
+#
+# Where the certificate comes from (GRAPH_MCP_HTTPS_CERTS):
+#   internal     Caddy's own certificate authority: no domain needed. Each device trusts its root certificate once:
+#                docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./graph-mcp-root.crt
+#   files        your own certificate (e.g. from your IT department): cert.pem (with the chain) and key.pem in a
+#                `certs` folder next to this file, readable by uid 1000
+#   letsencrypt  Let's Encrypt, proving the name is yours with a DNS record (the server needn't be reachable from
+#                the internet). Needs a domain at a DNS provider with an API:
+#                GRAPH_MCP_HTTPS_DNS=cloudflare                 # the provider's caddy-dns add-on, built in on `build`
+#                GRAPH_MCP_HTTPS_DNS_TOKEN=<API token>          # allowed to change the domain's DNS records
+#                GRAPH_MCP_HTTPS_ACME_CA=https://acme-staging-v02.api.letsencrypt.org/directory   # to try it first
+#
+# The app itself is then only reachable through Caddy: its port isn't published any more.
+services:
+  graph:
+    ports: !reset []
+    environment:
+      GRAPH_MCP_PUBLIC_URL: https://${GRAPH_MCP_HTTPS_NAME:?set GRAPH_MCP_HTTPS_NAME in .env to the name your devices reach graph-mcp at}:${GRAPH_MCP_PORT:-8766}
+      # Only Caddy reaches the app (its port isn't published), so its X-Forwarded-* headers are believed.
+      GRAPH_MCP_TRUSTED_PROXIES: "*"
+
+  caddy:
+    build:
+      context: caddy
+      args:
+        CADDY_DNS: ${GRAPH_MCP_HTTPS_DNS:-}
+    image: graph-mcp-caddy:latest
+    restart: unless-stopped
+    depends_on:
+      graph:
+        condition: service_healthy
+    environment:
+      SETTINGS_PREFIX: GRAPH_MCP_
+      HTTPS_NAME: ${GRAPH_MCP_HTTPS_NAME:?set GRAPH_MCP_HTTPS_NAME in .env}
+      HTTPS_PORT: ${GRAPH_MCP_PORT:-8766}
+      HTTPS_CERTS: ${GRAPH_MCP_HTTPS_CERTS:-internal}
+      HTTPS_DNS: ${GRAPH_MCP_HTTPS_DNS:-}
+      HTTPS_DNS_TOKEN: ${GRAPH_MCP_HTTPS_DNS_TOKEN:-}
+      HTTPS_ACME_CA: ${GRAPH_MCP_HTTPS_ACME_CA:-}
+      UPSTREAM: graph:${GRAPH_MCP_PORT:-8766}
+    ports:
+      # The same rule as for the app: one address only, never every interface.
+      - "${GRAPH_MCP_BIND:?set GRAPH_MCP_BIND in .env}:${GRAPH_MCP_PORT:-8766}:${GRAPH_MCP_PORT:-8766}"
+    volumes:
+      # Caddy's certificates, keys and its own certificate authority: keep this volume, or devices must trust a new
+      # root certificate and Let's Encrypt issues a new certificate.
+      - caddy-data:/data
+      - caddy-config:/config
+      # Your own certificate and key, for GRAPH_MCP_HTTPS_CERTS=files (gitignored). Unused otherwise.
+      - ./certs:/certs:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 128m
+
+volumes:
+  caddy-data:
+  caddy-config:

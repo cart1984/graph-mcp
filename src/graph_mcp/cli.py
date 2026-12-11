@@ -8,6 +8,8 @@ Settings come from environment variables, so every MCP client can pass them the 
   GRAPH_MCP_DOWNLOADS     keep the originals of files, attachments and pages here (default: keep nothing)
   GRAPH_MCP_TIMEZONE      IANA time zone for calendar times (default: $TZ, else this machine's)
   GRAPH_MCP_TOKEN         Bearer token clients must send when serving over HTTP
+  GRAPH_MCP_PUBLIC_URL    names the HTTP server is reached at besides its IP and localhost (comma-separated)
+  GRAPH_MCP_TRUSTED_PROXIES  proxies whose X-Forwarded-For/-Proto headers are believed (default 127.0.0.1)
 """
 
 from __future__ import annotations
@@ -71,11 +73,22 @@ def cmd_serve(args: argparse.Namespace) -> int:
     if args.transport == "stdio":
         server.run("stdio")
         return 0
-    from graph_mcp.httpserve import check_token, serve_http
+    from graph_mcp.hosts import check_trusted_proxies, parse_public_urls
+    from graph_mcp.httpserve import PUBLIC_URL_SETTING, check_token, serve_http
 
     token = _env("TOKEN") or None
-    check_token(args.host, token, args.no_auth)
-    serve_http(server, args.host, args.port, token, signed_in=lambda: auth.account() is not None)
+    public_urls = parse_public_urls(args.public_url or _env("PUBLIC_URL"), PUBLIC_URL_SETTING)
+    trusted = check_trusted_proxies(args.trusted_proxies, "GRAPH_MCP_TRUSTED_PROXIES")
+    check_token(args.host, token, args.no_auth, public_urls)
+    serve_http(
+        server,
+        args.host,
+        args.port,
+        token,
+        signed_in=lambda: auth.account() is not None,
+        public_urls=public_urls,
+        trusted_proxies=trusted,
+    )
     return 0
 
 
@@ -124,6 +137,20 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--host", default="127.0.0.1", help="HTTP bind address (default: loopback only)")
     serve.add_argument("--port", type=int, default=int(_env("PORT", "8766")), help="default: $GRAPH_MCP_PORT or 8766")
     serve.add_argument("--no-auth", action="store_true", help="allow HTTP without a token, on loopback only")
+    serve.add_argument(
+        "--public-url",
+        action="append",
+        metavar="URL",
+        help="an address the HTTP server is reached at besides its IP and localhost, e.g. through a proxy: "
+        "https://graph.example.com (repeat for several; default: $GRAPH_MCP_PUBLIC_URL, comma-separated)",
+    )
+    serve.add_argument(
+        "--trusted-proxies",
+        default=_env("TRUSTED_PROXIES", "127.0.0.1"),
+        metavar="ADDRESSES",
+        help="proxies whose X-Forwarded-For/-Proto headers are believed: IPs or networks, comma-separated, or * "
+        "(default: $GRAPH_MCP_TRUSTED_PROXIES or 127.0.0.1)",
+    )
     serve.set_defaults(func=cmd_serve)
 
     login = sub.add_parser("login", help="sign in with a device code (or --browser)")

@@ -46,4 +46,5 @@ typeCheckingMode = "standard"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra"
+addopts = "-ra -m 'not docker'"  # HTTPS in Docker: `pytest -m docker`
+markers = ["docker: runs the HTTPS setup (compose.https.yaml) in Docker; run with `pytest -m docker`"]

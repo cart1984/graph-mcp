@@ -14,7 +14,9 @@
 #
 # Clients connect to http://<GRAPH_MCP_BIND>:8766/mcp with "Authorization: Bearer <token>". Anyone with the token
 # can read your mail: bind to an address on your own network or VPN only, never a public one. It's plain HTTP:
-# use a VPN, or a TLS proxy in front, outside a network you trust.
+# use a VPN, or a TLS proxy in front, outside a network you trust. To reach it by a name rather than the address
+# (`http://nas.local:8766`), add that address to GRAPH_MCP_PUBLIC_URL; the server answers only to names it knows. For
+# HTTPS, add compose.https.yaml.
 services:
   graph:
     build: .
@@ -25,6 +27,8 @@ services:
       GRAPH_MCP_TENANT: ${GRAPH_MCP_TENANT:-consumers}
       GRAPH_MCP_TOKEN: ${GRAPH_MCP_TOKEN:?set GRAPH_MCP_TOKEN in .env}
       GRAPH_MCP_PORT: ${GRAPH_MCP_PORT:-8766}
+      GRAPH_MCP_PUBLIC_URL: ${GRAPH_MCP_PUBLIC_URL:-}
+      GRAPH_MCP_TRUSTED_PROXIES: ${GRAPH_MCP_TRUSTED_PROXIES:-127.0.0.1}
       GRAPH_MCP_TIMEZONE: ${TZ:-Etc/UTC}
       TZ: ${TZ:-Etc/UTC}
     ports:

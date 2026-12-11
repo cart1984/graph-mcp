@@ -64,6 +64,18 @@ jobs:
       - if: always()
         run: docker compose logs && docker compose down -v
 
+  # HTTPS in Docker (compose.https.yaml): Caddy in front, its certificates, the settings check, and the name check
+  # through it.
+  https:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.14"
+      - run: uv sync --locked
+      - run: uv run pytest -m docker -s
+
   secrets:
     runs-on: ubuntu-latest
     steps:
@@ -78,7 +90,7 @@ jobs:
   # It always runs, because a skipped required check would count as passed.
   ci-ok:
     if: always()
-    needs: [test, docker, secrets]
+    needs: [test, docker, https, secrets]
     runs-on: ubuntu-latest
     steps:
       - name: All jobs passed

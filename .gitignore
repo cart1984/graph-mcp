@@ -15,4 +15,5 @@ token-cache.json
 
 # Your own Docker setup
 .env
+certs/
 compose.override.yaml

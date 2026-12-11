@@ -1,0 +1,49 @@
+# HTTPS in front of the app. Everything comes from environment variables, which start.sh checks first:
+#
+#   HTTPS_NAME       the name (or IP address) the app is reached at, e.g. app.example.com
+#   HTTPS_PORT       the port Caddy listens on (the app's own port; plain HTTP there is redirected to HTTPS)
+#   HTTPS_CERTS      where the certificate comes from: internal, files or letsencrypt
+#   HTTPS_DNS        letsencrypt: the DNS provider (the add-on built in, e.g. cloudflare, duckdns)
+#   HTTPS_DNS_TOKEN  letsencrypt: the provider's API token, allowed to change the name's DNS records
+#   HTTPS_ACME_CA    letsencrypt: the CA's directory URL (start.sh fills in Let's Encrypt's)
+#   UPSTREAM         the app's container and port, e.g. myapp:8000
+{
+	admin off
+	# On HTTPS_PORT only: no listener on port 80 for redirects or ACME challenges. Plain HTTP on HTTPS_PORT is
+	# redirected to HTTPS by the listener wrapper below.
+	auto_https disable_redirects
+	skip_install_trust
+	# Clients connecting to an IP address don't say which name they want (no SNI): give them this certificate
+	default_sni {$HTTPS_NAME}
+	acme_ca {$HTTPS_ACME_CA}
+	servers {
+		# HTTP/1.1 and 2 only: HTTP/3 would need the port published for UDP as well
+		protocols h1 h2
+		listener_wrappers {
+			http_redirect
+			tls
+		}
+	}
+}
+
+# Caddy's own certificate authority: no domain needed; each device trusts its root certificate once
+(certs-internal) {
+	tls internal
+}
+
+# Your own certificate and key, e.g. from your IT department, mounted at /certs
+(certs-files) {
+	tls /certs/cert.pem /certs/key.pem
+}
+
+# Let's Encrypt, proving the name is yours with a DNS record: the server needn't be reachable from the internet
+(certs-letsencrypt) {
+	tls {
+		dns {$HTTPS_DNS} "{$HTTPS_DNS_TOKEN}"
+	}
+}
+
+{$HTTPS_NAME}:{$HTTPS_PORT} {
+	import certs-{$HTTPS_CERTS}
+	reverse_proxy {$UPSTREAM}
+}
