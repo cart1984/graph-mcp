@@ -1,6 +1,6 @@
 # graph-mcp behind another proxy
 
-The [README](../README.md#https)'s `compose.https.yaml` gives graph-mcp a Caddy of its own, on graph-mcp's port. This page is for when there's a proxy already, or should be one for several services. Neither setup below has been tried with graph-mcp yet.
+The [README](../README.md#https)'s `compose.https.yaml` gives graph-mcp a Caddy of its own, on graph-mcp's port. This page is for when there's a proxy already, or should be one for several services. One Caddy in front of graph-mcp and other services was tried all in one compose file, with Caddy's own certificate authority; the separate folder below is the same idea, untried as written. Your own proxy hasn't been tried with graph-mcp.
 
 ## One Caddy shared with other services
 
