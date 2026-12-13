@@ -15,7 +15,7 @@ from mcp.types import ToolAnnotations
 
 from graph_mcp import __version__
 from graph_mcp.auth import AuthError, NotSignedIn
-from graph_mcp.graph import Graph, GraphError, clip, convert, tidy
+from graph_mcp.graph import GRAPH, Graph, GraphError, clip, convert, tidy
 
 SERVER_NAME = "graph"
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=True)
@@ -54,6 +54,24 @@ def _expected_errors[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
 def _q(s: str) -> str:
     """Quote an id or path segment for a URL."""
     return quote(s, safe="")
+
+
+def _all_pages(graph: Graph, path: str, params: dict | None) -> list[dict]:
+    """Every item of a list, following Graph's @odata.nextLink pages."""
+    items: list[dict] = []
+    seen: set[str] = set()
+    url: str | None = path
+    while url:
+        data = graph.get(url, params)
+        items += data.get("value", [])
+        url, params = data.get("@odata.nextLink"), None  # the link already carries the query
+        if url and not url.startswith(GRAPH + "/"):
+            raise GraphError(f"Graph sent a next page outside {GRAPH}: {url}")
+        if url in seen:
+            raise GraphError(f"Graph sent the same next page twice: {url}")
+        if url:
+            seen.add(url)
+    return items
 
 
 def _odata(s: str) -> str:
@@ -166,13 +184,35 @@ def build_server(graph: Graph, downloads: Path | None = None, timezone: str = "U
     @server.tool(annotations=READ_ONLY)
     @_expected_errors
     def mail_folders() -> str:
-        """List mail folders with unread and total counts."""
-        data = graph.get("/me/mailFolders", {"$top": 100})
-        return "\n".join(
-            f"- {f['displayName']}: {f.get('unreadItemCount', 0)} unread / {f.get('totalItemCount', 0)} total"
-            f" (id: {f['id']})"
-            for f in data.get("value", [])
+        """List mail folders, subfolders included (as paths like Shops/Amazon), with unread and total counts, and the
+        total over all folders except Deleted Items and Junk Email (list those with mail_list if needed)."""
+        # Found by their well-known names, since display names depend on the account's language.
+        skipped_ids = {graph.get(f"/me/mailFolders/{name}")["id"] for name in ("deleteditems", "junkemail")}
+        lines: list[str] = []
+        counted = folders = skipped = 0
+
+        def walk(path: str, prefix: str, skip: bool) -> None:
+            nonlocal counted, folders, skipped
+            # Hidden folders are left out (Graph's default): they're system folders Outlook doesn't count either.
+            for f in _all_pages(graph, path, {"$top": 100}):
+                name = prefix + f["displayName"]
+                count = f.get("totalItemCount", 0)
+                skip_this = skip or f["id"] in skipped_ids
+                if skip_this:
+                    skipped += count
+                else:
+                    counted += count
+                    folders += 1
+                lines.append(f"- {name}: {f.get('unreadItemCount', 0)} unread / {count} total (id: {f['id']})")
+                if f.get("childFolderCount"):
+                    walk(f"/me/mailFolders/{_q(f['id'])}/childFolders", name + "/", skip_this)
+
+        walk("/me/mailFolders", "", False)
+        lines.append(
+            f"Total: {counted} messages in {folders} folders"
+            f" (not counted: {skipped} in Deleted Items, Junk Email and their subfolders)"
         )
+        return "\n".join(lines)
 
     @server.tool(annotations=READ_ONLY)
     @_expected_errors

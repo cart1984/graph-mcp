@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import httpx
@@ -77,7 +78,57 @@ async def test_ids_are_url_quoted(fake: FakeGraph, call: Call) -> None:
 
 async def test_mail_folders(call: Call) -> None:
     err, text = await call("mail_folders")
-    assert not err and text == "- Inbox: 2 unread / 9 total (id: f1)"
+    assert not err and text == (
+        "- Inbox: 2 unread / 9 total (id: f1)\n"
+        "- Shops: 0 unread / 5 total (id: f2)\n"
+        "- Shops/Amazon: 1 unread / 20 total (id: f3)\n"
+        "- Deleted Items: 0 unread / 7 total (id: f4)\n"
+        "- Deleted Items/Old: 0 unread / 2 total (id: f5)\n"
+        "- Junk Email: 3 unread / 4 total (id: f6)\n"
+        "Total: 34 messages in 3 folders (not counted: 13 in Deleted Items, Junk Email and their subfolders)"
+    )
+
+
+def _paged(next_link: str) -> Callable[[httpx.Request], httpx.Response]:
+    """The fake Graph, but the top-level folder list comes in two pages."""
+    fake = FakeGraph()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1.0/me/mailFolders":
+            if "$skip" in request.url.params:
+                return httpx.Response(
+                    200, json={"value": [{"id": "f9", "displayName": "Page two", "totalItemCount": 1}]}
+                )
+            return httpx.Response(
+                200,
+                json={
+                    "value": [{"id": "f1", "displayName": "Inbox", "totalItemCount": 9}],
+                    "@odata.nextLink": next_link,
+                },
+            )
+        return fake(request)
+
+    return handler
+
+
+async def test_mail_folders_follows_pages(call: Call) -> None:
+    graph = make_graph(_paged("https://graph.microsoft.com/v1.0/me/mailFolders?%24top=100&%24skip=100"))
+    err, text = await call("mail_folders", graph=graph)
+    assert not err
+    assert "- Page two: 0 unread / 1 total (id: f9)" in text
+    assert text.endswith(
+        "Total: 10 messages in 2 folders (not counted: 0 in Deleted Items, Junk Email and their subfolders)"
+    )
+
+
+async def test_mail_folders_stops_on_a_repeated_next_page(call: Call) -> None:
+    err, text = await call("mail_folders", graph=make_graph(_paged("https://graph.microsoft.com/v1.0/me/mailFolders")))
+    assert err and "same next page twice" in text
+
+
+async def test_mail_folders_refuses_a_next_page_elsewhere(call: Call) -> None:
+    err, text = await call("mail_folders", graph=make_graph(_paged("https://example.com/steal?skip=1")))
+    assert err and "outside https://graph.microsoft.com/v1.0" in text
 
 
 async def test_mail_search(fake: FakeGraph, call: Call) -> None:

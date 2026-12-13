@@ -28,7 +28,26 @@ ROUTES: dict[str, object] = {
     "/v1.0/me": {"displayName": "Test User", "mail": "test@example.com"},
     # mail
     "/v1.0/me/mailFolders": {
-        "value": [{"id": "f1", "displayName": "Inbox", "unreadItemCount": 2, "totalItemCount": 9}]
+        "value": [
+            {"id": "f1", "displayName": "Inbox", "unreadItemCount": 2, "totalItemCount": 9},
+            {"id": "f2", "displayName": "Shops", "unreadItemCount": 0, "totalItemCount": 5, "childFolderCount": 1},
+            {
+                "id": "f4",
+                "displayName": "Deleted Items",
+                "unreadItemCount": 0,
+                "totalItemCount": 7,
+                "childFolderCount": 1,
+            },
+            {"id": "f6", "displayName": "Junk Email", "unreadItemCount": 3, "totalItemCount": 4},
+        ]
+    },
+    "/v1.0/me/mailFolders/deleteditems": {"id": "f4", "displayName": "Deleted Items"},
+    "/v1.0/me/mailFolders/junkemail": {"id": "f6", "displayName": "Junk Email"},
+    "/v1.0/me/mailFolders/f4/childFolders": {
+        "value": [{"id": "f5", "displayName": "Old", "unreadItemCount": 0, "totalItemCount": 2}]
+    },
+    "/v1.0/me/mailFolders/f2/childFolders": {
+        "value": [{"id": "f3", "displayName": "Amazon", "unreadItemCount": 1, "totalItemCount": 20}]
     },
     "/v1.0/me/mailFolders/inbox/messages": {"value": [INBOX_MESSAGE]},
     "/v1.0/me/messages": {"value": [INBOX_MESSAGE]},

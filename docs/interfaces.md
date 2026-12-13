@@ -37,7 +37,7 @@ All read-only.
 | Tool | What it does |
 |---|---|
 | `whoami` | Which account is signed in |
-| `mail_folders` | Folders with unread/total counts |
+| `mail_folders` | Folders and subfolders with unread/total counts, and the total without Deleted Items and Junk Email |
 | `mail_search` | Search all mail, Outlook syntax (`from:amazon`, `subject:"tax"`, `hasattachments:true`) |
 | `mail_list` | Newest messages in a folder, optionally unread only or since a date |
 | `mail_get` | One message in full, with its attachments listed |
